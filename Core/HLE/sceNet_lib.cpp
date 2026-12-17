@@ -136,6 +136,43 @@ static int sceNetSprintf(MIPSState *mips, u32 dst, u32 fmt) {
 	return hleLogDebug(Log::sceNet, (int)result.size());
 }
 
+static int sceNetTolower(int ch) {
+	ch = (s8)ch;
+	return ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch;
+}
+
+static int sceNetToupper(int ch) {
+	ch = (s8)ch;
+	return ch >= 'a' && ch <= 'z' ? ch - ('a' - 'A') : ch;
+}
+
+// pspnet.prx 6.61 exposes the ASCII classification bits used by libhttp.prx.
+static int sceNetCtype(int ch) {
+	if (ch == ' ') {
+		return 0x18;
+	}
+	if (ch >= '\t' && ch <= '\r') {
+		return 0x08;
+	}
+	if (ch >= '0' && ch <= '9') {
+		return 0x04;
+	}
+	if (ch >= 'A' && ch <= 'Z') {
+		return ch <= 'F' ? 0x41 : 0x01;
+	}
+	if (ch >= 'a' && ch <= 'z') {
+		return ch <= 'f' ? 0x42 : 0x02;
+	}
+	if (ch >= '!' && ch <= '~') {
+		return 0x10;
+	}
+	return ch >= 0 && ch <= 0x7F ? 0x20 : 0;
+}
+
+static int sceNetStrncasecmp(const char *lhs, const char *rhs, u32 count) {
+	return hleLogDebug(Log::sceNet, strncasecmp(lhs, rhs, count));
+}
+
 static u32 sceNetStrcat(u32 dst, u32 src) {
 	if (!Memory::IsValidNullTerminatedString(dst) || !Memory::IsValidNullTerminatedString(src)) {
 		return hleLogError(Log::sceNet, 0, "invalid string");
@@ -165,6 +202,10 @@ const HLEFunction sceNet_lib[] = {
 	{0XD8722983, &WrapU_C<sceNetStrlen>,         "sceNetStrlen",                'i', "s"      },
 	{0XE0A81C7C, &WrapI_UUU<sceNetMemcmp>,       "sceNetMemcmp",                'i', "xxx"    },
 	{0X5705F6F9, &WrapU_UU<sceNetStrcat>,        "sceNetStrcat",                'x', "xs"     },
+	{0X750F705D, &WrapI_I<sceNetCtype>,         "sceNet_lib_750F705D",         'i', "i"      },
+	{0X96EF9DA1, &WrapI_I<sceNetTolower>,       "sceNetTolower",               'i', "i"      },
+	{0XB9085A96, &WrapI_CCU<sceNetStrncasecmp>, "sceNetStrncasecmp",           'i', "ssx"    },
+	{0XC13C9307, &WrapI_I<sceNetToupper>,       "sceNetToupper",               'i', "i"      },
 };
 
 
