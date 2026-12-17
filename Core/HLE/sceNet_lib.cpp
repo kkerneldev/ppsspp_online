@@ -23,6 +23,7 @@
 #include "Core/Core.h"
 
 #include <cstring>
+#include <string>
 
 
 // This is one of the firmware modules (pspnet.prx), the official PSP games can't call these funcs
@@ -122,6 +123,19 @@ s32 sceNetMemcmp(u32 lhsPtr, u32 rhsPtr, u32 count) {
 	return hleLogDebug(Log::sceNet, res);
 }
 
+static int sceNetSprintf(MIPSState *mips, u32 dst, u32 fmt) {
+	std::string result;
+	if (!HLEFormatPrintf(mips, fmt, 2, &result)) {
+		return hleLogError(Log::sceNet, -1, "invalid format or arguments");
+	}
+	const size_t size = result.size() + 1;
+	if (size > Memory::MaxSizeAtAddress(dst)) {
+		return hleLogError(Log::sceNet, -1, "invalid output buffer");
+	}
+	memcpy(Memory::GetPointerWriteUnchecked(dst), result.c_str(), size);
+	return hleLogDebug(Log::sceNet, (int)result.size());
+}
+
 
 const HLEFunction sceNet_lib[] = {
 	{0X1858883D, nullptr,                        "sceNetRand",                  'i', ""       },
@@ -133,7 +147,7 @@ const HLEFunction sceNet_lib[] = {
 	{0XA0F16ABD, &WrapI_CC<sceNetStrcmp>,        "sceNetStrcmp",                'i', "ss"     },
 	{0XB5CE388A, &WrapU_VCU<sceNetStrncpy>,      "sceNetStrncpy",               'i', "xsx"    },
 	{0XBCBE14CF, &WrapU_VI<sceNetStrchr>,        "sceNetStrchr",                'i', "si"     },
-	{0XCF705E46, nullptr,                        "sceNetSprintf",               'i', ""       },
+	{0XCF705E46, &WrapI_UU<sceNetSprintf>,       "sceNetSprintf",               'i', "xx"     },
 	{0XD8722983, &WrapU_C<sceNetStrlen>,         "sceNetStrlen",                'i', "s"      },
 	{0XE0A81C7C, &WrapI_UUU<sceNetMemcmp>,       "sceNetMemcmp",                'i', "xxx"    },
 };
