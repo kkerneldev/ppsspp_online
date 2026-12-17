@@ -66,6 +66,8 @@ static TlsplMap tlsplThreadEndChecks;
 int flags_ = 0;
 int sdkVersion_;
 int compilerVersion_;
+static constexpr char defaultSysMemVshString[9] = "invalid";
+static char sysMemVshString[sizeof(defaultSysMemVshString)];
 
 u32 FPL::GetMissingErrorCode() {
 	return SCE_KERNEL_ERROR_UNKNOWN_FPLID;
@@ -341,6 +343,7 @@ void __KernelMemoryInit()
 	flags_ = 0;
 	sdkVersion_ = 0;
 	compilerVersion_ = 0;
+	memcpy(sysMemVshString, defaultSysMemVshString, sizeof(sysMemVshString));
 	memset(tlsplUsedIndexes, 0, sizeof(tlsplUsedIndexes));
 
 	__KernelListenThreadEnd(&__KernelTlsplThreadEnd);
@@ -357,7 +360,7 @@ void __KernelMemoryInit()
 
 void __KernelMemoryDoState(PointerWrap &p)
 {
-	auto s = p.Section("sceKernelMemory", 1, 5);
+	auto s = p.Section("sceKernelMemory", 1, 6);
 	if (!s)
 		return;
 
@@ -387,6 +390,11 @@ void __KernelMemoryDoState(PointerWrap &p)
 	}
 
 	MemBlockInfoDoState(p);
+	if (s >= 6) {
+		DoArray(p, sysMemVshString, ARRAY_SIZE(sysMemVshString));
+	} else if (p.mode == p.MODE_READ) {
+		memcpy(sysMemVshString, defaultSysMemVshString, sizeof(sysMemVshString));
+	}
 }
 
 void __KernelMemoryShutdown()
@@ -1660,10 +1668,30 @@ static u32 sceKernelTotalMemSize() {
 	return hleLogDebug(Log::sceKernel, userMemory.GetRangeSize());
 }
 
-static u32 SysMemUserForUser_945E45DA() {
-	// Called by Evangelion Jo and expected return 0 here.
-	ERROR_LOG_REPORT_ONCE(SysMemUserForUser945E45DA, Log::sceKernel, "UNIMPL SysMemUserForUser_945E45DA()");
-	return hleNoLog(0);
+// sysmem.prx 6.61: the setter copies up to eight bytes; both getters append a NUL.
+int SysMemForKernel_A03CB480(u32 addr) {
+	char value[sizeof(sysMemVshString)]{};
+	const u32 readable = Memory::ClampValidSizeAt(addr, sizeof(value) - 1);
+	for (u32 i = 0; i < sizeof(value) - 1; ++i) {
+		if (i >= readable) {
+			return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+		}
+		value[i] = Memory::ReadUnchecked_U8(addr + i);
+		if (value[i] == '\0') {
+			break;
+		}
+	}
+	memcpy(sysMemVshString, value, sizeof(value));
+	return hleLogDebug(Log::sceKernel, 0);
+}
+
+int SysMemForKernel_7FF2F35A(u32 addr) {
+	if (!Memory::IsValidRange(addr, sizeof(sysMemVshString))) {
+		return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+	}
+	Memory::MemcpyUnchecked(addr, sysMemVshString, sizeof(sysMemVshString));
+	NotifyMemInfo(MemBlockFlags::WRITE, addr, sizeof(sysMemVshString), "SysMemVshString");
+	return hleLogDebug(Log::sceKernel, 0);
 }
 
 enum
@@ -2172,7 +2200,7 @@ const HLEFunction SysMemUserForUser[] = {
 	{0XFC114573, &WrapI_V<sceKernelGetCompiledSdkVersion>,        "sceKernelGetCompiledSdkVersion",        'i', ""     },
 	{0X2A3E5280, nullptr,                                         "sceKernelQueryMemoryInfo",              '?', ""     },
 	{0XACBD88CA, &WrapU_V<sceKernelTotalMemSize>,                 "sceKernelTotalMemSize",                 'x', ""     },
-	{0X945E45DA, &WrapU_V<SysMemUserForUser_945E45DA>,            "SysMemUserForUser_945E45DA",            'x', ""     },
+	{0X945E45DA, &WrapI_U<SysMemForKernel_7FF2F35A>,              "SysMemUserForUser_945E45DA",            'i', "x"    },
 	{0XA6848DF8, nullptr,                                         "sceKernelSetUsersystemLibWork",         '?', ""     },
 	{0X6231A71D, nullptr,                                         "sceKernelSetPTRIG",                     '?', ""     },
 	{0X39F49610, nullptr,                                         "sceKernelGetPTRIG",                     '?', ""     },

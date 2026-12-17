@@ -267,6 +267,8 @@ static DisableHLEFlags ComputeDisableHLEFlags(DisableHLEFlags alwaysDisabled = A
 	if (PSP_CoreParameter().fileToStart.GetFilename() == "vshmain.prx") {
 		// Netconf calls firmware UPnP exports that use state set up by the real sceNetUpnpInit.
 		flags |= DisableHLEFlags::sceNetUpnp;
+		// VSH sign-in loads np_commerce2.prx and calls its init before using the commerce modules.
+		flags |= DisableHLEFlags::sceNpCommerce2;
 	}
 	if (PSP_CoreParameter().compat.flags().DisableHLESceFont) {
 		flags |= DisableHLEFlags::sceFont;
@@ -351,6 +353,10 @@ bool ShouldHLEModule(std::string_view modname, bool *wasDisabledManually) {
 }
 
 bool ShouldHLEModuleByImportName(std::string_view name) {
+	if (equalsNoCase(name, "sceNpCommerce2") && (GetDisableHLEFlags() & DisableHLEFlags::sceNpCommerce2)) {
+		return false;
+	}
+
 	// Check our special metadata lookup. Should probably be merged with the main one.
 	const HLEModuleMeta *meta = GetHLEModuleMetaByImport(name);
 	if (meta) {
@@ -438,6 +444,9 @@ void HLECheckModuleAvailability() {
 	if (!pspFileSystem.GetFileInfo("flash0:/kd/pspnet_upnp.prx").exists) {
 		g_unavailableDisableFlags |= DisableHLEFlags::sceNetUpnp;
 	}
+	if (!pspFileSystem.GetFileInfo("flash0:/kd/np_commerce2.prx").exists) {
+		g_unavailableDisableFlags |= DisableHLEFlags::sceNpCommerce2;
+	}
 
 	// libfont.prx/sceFont is shipped on game discs but reads its fonts from flash0:/font and has
 	// nothing to fall back on, so the fonts are required. Checked for every game, since the per-game
@@ -511,6 +520,7 @@ void HLEDoState(PointerWrap &p) {
 		// these, so resolving their imports against today's defaults would leave the ones since
 		// (sceMpeg, sceFont, the leaf libraries...) as unresolved stubs.
 		g_effectiveDisableHLE = ComputeDisableHLEFlags(DisableHLEFlags::scePsmf | DisableHLEFlags::scePsmfPlayer | DisableHLEFlags::sceCcc);
+		g_effectiveDisableHLE &= ~DisableHLEFlags::sceNpCommerce2;
 		g_disableHLELatched = true;
 	}
 

@@ -210,8 +210,9 @@ enum class DisableHLEFlags : int {
 	// libaac.prx, which decodes through our sceAudiocodec like libmp3.prx.
 	sceAac = (1 << 18),
 	Count = 19,
-	// Internal boot flag, outside the developer settings list.
+	// Internal boot flags, outside the developer settings list.
 	sceNetUpnp = (1 << 19),
+	sceNpCommerce2 = (1 << 20),
 	// TODO: Some of the networking libraries may be interesting candidates, like HTTP.
 };
 ENUM_CLASS_BITOPS(DisableHLEFlags);
