@@ -136,6 +136,20 @@ static int sceNetSprintf(MIPSState *mips, u32 dst, u32 fmt) {
 	return hleLogDebug(Log::sceNet, (int)result.size());
 }
 
+static u32 sceNetStrcat(u32 dst, u32 src) {
+	if (!Memory::IsValidNullTerminatedString(dst) || !Memory::IsValidNullTerminatedString(src)) {
+		return hleLogError(Log::sceNet, 0, "invalid string");
+	}
+	const char *source = Memory::GetCharPointerUnchecked(src);
+	const size_t dstLen = strlen(Memory::GetCharPointerUnchecked(dst));
+	const size_t srcSize = strlen(source) + 1;
+	if (dstLen + srcSize > Memory::MaxSizeAtAddress(dst)) {
+		return hleLogError(Log::sceNet, 0, "invalid output buffer");
+	}
+	memmove(Memory::GetPointerWriteUnchecked(dst) + dstLen, source, srcSize);
+	return hleLogDebug(Log::sceNet, dst);
+}
+
 
 const HLEFunction sceNet_lib[] = {
 	{0X1858883D, nullptr,                        "sceNetRand",                  'i', ""       },
@@ -150,6 +164,7 @@ const HLEFunction sceNet_lib[] = {
 	{0XCF705E46, &WrapI_UU<sceNetSprintf>,       "sceNetSprintf",               'i', "xx"     },
 	{0XD8722983, &WrapU_C<sceNetStrlen>,         "sceNetStrlen",                'i', "s"      },
 	{0XE0A81C7C, &WrapI_UUU<sceNetMemcmp>,       "sceNetMemcmp",                'i', "xxx"    },
+	{0X5705F6F9, &WrapU_UU<sceNetStrcat>,        "sceNetStrcat",                'x', "xs"     },
 };
 
 
