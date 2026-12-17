@@ -141,6 +141,7 @@ static const HLEModuleMeta g_moduleMeta[] = {
 	{"sceNetAdhocctl_Library"},
 	{"sceNetAdhocDownload_Library"},
 	{"sceNetAdhocDiscover_Library", "sceNetAdhocDiscover", DisableHLEFlags::sceNetAdhocDiscover},
+	{"sceNetUpnp_Library", "sceNetUpnp", DisableHLEFlags::sceNetUpnp},
 	{"sceNetAdhocMatching_Library"},
 	{"sceNetApDialogDummy_Library"},
 	{"sceNetAdhoc_Library"},
@@ -263,6 +264,10 @@ static DisableHLEFlags g_unavailableDisableFlags = (DisableHLEFlags)0;
 // Process compat flags.
 static DisableHLEFlags ComputeDisableHLEFlags(DisableHLEFlags alwaysDisabled = AlwaysDisableHLEFlags()) {
 	DisableHLEFlags flags = (DisableHLEFlags)g_Config.iDisableHLE | alwaysDisabled;
+	if (PSP_CoreParameter().fileToStart.GetFilename() == "vshmain.prx") {
+		// Netconf calls firmware UPnP exports that use state set up by the real sceNetUpnpInit.
+		flags |= DisableHLEFlags::sceNetUpnp;
+	}
 	if (PSP_CoreParameter().compat.flags().DisableHLESceFont) {
 		flags |= DisableHLEFlags::sceFont;
 	}
@@ -430,6 +435,9 @@ static bool DiscHasModule(std::string_view filename) {
 }
 void HLECheckModuleAvailability() {
 	g_unavailableDisableFlags = (DisableHLEFlags)0;
+	if (!pspFileSystem.GetFileInfo("flash0:/kd/pspnet_upnp.prx").exists) {
+		g_unavailableDisableFlags |= DisableHLEFlags::sceNetUpnp;
+	}
 
 	// libfont.prx/sceFont is shipped on game discs but reads its fonts from flash0:/font and has
 	// nothing to fall back on, so the fonts are required. Checked for every game, since the per-game
