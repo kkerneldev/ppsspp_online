@@ -213,6 +213,7 @@ enum class DisableHLEFlags : int {
 	// Internal boot flags, outside the developer settings list.
 	sceNetUpnp = (1 << 19),
 	sceNpCommerce2 = (1 << 20),
+	sceVshHttpSsl = (1 << 21),
 	// TODO: Some of the networking libraries may be interesting candidates, like HTTP.
 };
 ENUM_CLASS_BITOPS(DisableHLEFlags);

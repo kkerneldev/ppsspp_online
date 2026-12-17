@@ -867,6 +867,57 @@ public:
 };
 
 
+static int sceKernelQueryMemoryInfo(u32 address, u32 partitionPtr, u32 blockPtr) {
+	const bool kernelMode = __KernelCurThreadIsKernelMode();
+	if (!kernelMode && ((address | partitionPtr | blockPtr) & 0x80000000)) {
+		return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_PERM);
+	}
+	if ((partitionPtr && !Memory::IsValidRange(partitionPtr, 4)) || (blockPtr && !Memory::IsValidRange(blockPtr, 4))) {
+		return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+	}
+
+	// sysmem.prx 6.61 masks aliases for partition lookup. Its block lookup uses the original address.
+	const u32 physical = address & 0x1FFFFFFF;
+	if (physical < PSP_GetKernelMemoryBase() || physical >= PSP_GetUserPartitionEnd()) {
+		return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+	}
+	BlockAllocator *allocator = BlockAllocatorFromAddr(physical);
+	int partition = BlockAllocatorToID(allocator);
+	if (partition == KERNEL_PARTITION_ID && physical >= 0x08300000) {
+		partition = 4;
+	}
+
+	if (blockPtr) {
+		if (address != physical) {
+			return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_UNKNOWN_UID);
+		}
+		const u32 blockStart = allocator->GetBlockStartFromAddress(address);
+		SceUID uid = -1;
+		kernelObjects.Iterate<PartitionMemoryBlock>([&](SceUID id, PartitionMemoryBlock *block) {
+			if (block->IsValid() && block->alloc == allocator && block->address == blockStart) {
+				uid = id;
+				return false;
+			}
+			return true;
+		});
+		if (uid < 0) {
+			// Executable and module allocations are visible to the allocator but don't expose a user UID.
+			if (partition == USER_PARTITION_ID && blockStart != (u32)-1 && !allocator->IsBlockFree(address)) {
+				return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_PERM);
+			}
+			return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_UNKNOWN_UID);
+		}
+		if (!kernelMode && partition == KERNEL_PARTITION_ID) {
+			return hleLogError(Log::sceKernel, SCE_KERNEL_ERROR_ILLEGAL_PERM);
+		}
+		Memory::WriteUnchecked_U32(uid, blockPtr);
+	}
+	if (partitionPtr) {
+		Memory::WriteUnchecked_U32(partition, partitionPtr);
+	}
+	return hleLogDebug(Log::sceKernel, 0, "partition: %d", partition);
+}
+
 static u32 sceKernelMaxFreeMemSize()
 {
 	u32 retVal = userMemory.GetLargestFreeBlockSize();
@@ -2198,7 +2249,7 @@ const HLEFunction SysMemUserForUser[] = {
 	{0X1B4217BC, &WrapI_I<sceKernelSetCompiledSdkVersion603_605>, "sceKernelSetCompiledSdkVersion603_605", 'i', "i"    },
 	{0X358CA1BB, &WrapI_I<sceKernelSetCompiledSdkVersion606>,     "sceKernelSetCompiledSdkVersion606",     'i', "i"    },
 	{0XFC114573, &WrapI_V<sceKernelGetCompiledSdkVersion>,        "sceKernelGetCompiledSdkVersion",        'i', ""     },
-	{0X2A3E5280, nullptr,                                         "sceKernelQueryMemoryInfo",              '?', ""     },
+	{0X2A3E5280, &WrapI_UUU<sceKernelQueryMemoryInfo>,             "sceKernelQueryMemoryInfo",              'i', "xxx"  },
 	{0XACBD88CA, &WrapU_V<sceKernelTotalMemSize>,                 "sceKernelTotalMemSize",                 'x', ""     },
 	{0X945E45DA, &WrapI_U<SysMemForKernel_7FF2F35A>,              "SysMemUserForUser_945E45DA",            'i', "x"    },
 	{0XA6848DF8, nullptr,                                         "sceKernelSetUsersystemLibWork",         '?', ""     },

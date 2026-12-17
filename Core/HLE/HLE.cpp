@@ -134,7 +134,7 @@ static const HLEModuleMeta g_moduleMeta[] = {
 	{"sceFont_Library", "sceLibFont", DisableHLEFlags::sceFont},
 	{"SceFont_Library", "sceLibFont", DisableHLEFlags::sceFont},
 	{"SceFont_Library", "sceLibFttt", DisableHLEFlags::sceFont},
-	{"SceHttp_Library", "sceHttp"},
+	{"SceHttp_Library", "sceHttp", DisableHLEFlags::sceVshHttpSsl},
 	{"sceMpeg_library", "sceMpeg", DisableHLEFlags::sceMpeg},
 	{"sceMp3_Library", "sceMp3", DisableHLEFlags::sceMp3},
 	{"sceAac_Library", "sceAac", DisableHLEFlags::sceAac},
@@ -153,7 +153,7 @@ static const HLEModuleMeta g_moduleMeta[] = {
 	{"sceNetAdhocAuth_Service"},
 	{"sceNetAdhocctl_Library"},
 	{"sceNetIfhandle_Service"},
-	{"sceSsl_Module"},
+	{"sceSsl_Module", "sceSsl", DisableHLEFlags::sceVshHttpSsl},
 	{"sceMemab"},  // Underlying AdHoc crypto library
 	{"sceAvcodec_driver"},
 	{"sceAudiocodec_Driver"},
@@ -170,8 +170,8 @@ static const HLEModuleMeta g_moduleMeta[] = {
 	// libmp4.prx needs 41 functions from mp4msv.prx, so the two only make sense swapped together.
 	{"sceMp4_library", "sceMp4", DisableHLEFlags::sceMp4},
 	{"mp4msv_module", "mp4msv", DisableHLEFlags::sceMp4},
-	{"SceParseHTTPheader_Library", "sceParseHttp", DisableHLEFlags::sceParseHttp},
-	{"SceParseURI_Library", "sceParseUri", DisableHLEFlags::sceParseUri},
+	{"SceParseHTTPheader_Library", "sceParseHttp", DisableHLEFlags::sceParseHttp | DisableHLEFlags::sceVshHttpSsl},
+	{"SceParseURI_Library", "sceParseUri", DisableHLEFlags::sceParseUri | DisableHLEFlags::sceVshHttpSsl},
 	// Dependency-free libraries games carry on the disc (never loaded from firmware).
 	{"sceDEFLATE_Library", "sceDeflt", DisableHLEFlags::sceDeflt},
 	{"sceADLER32_Library", "sceAdler", DisableHLEFlags::sceAdler},
@@ -198,7 +198,7 @@ const HLEModuleMeta *GetHLEModuleMeta(std::string_view modname) {
 
 const HLEModuleMeta *GetHLEModuleMetaByFlag(DisableHLEFlags flag) {
 	for (size_t i = 0; i < ARRAY_SIZE(g_moduleMeta); i++) {
-		if (g_moduleMeta[i].disableFlag == flag) {
+		if (g_moduleMeta[i].disableFlag & flag) {
 			return &g_moduleMeta[i];
 		}
 	}
@@ -269,6 +269,8 @@ static DisableHLEFlags ComputeDisableHLEFlags(DisableHLEFlags alwaysDisabled = A
 		flags |= DisableHLEFlags::sceNetUpnp;
 		// VSH sign-in loads np_commerce2.prx and calls its init before using the commerce modules.
 		flags |= DisableHLEFlags::sceNpCommerce2;
+		// Keep HTTP, SSL and their parsers from the same firmware stack for VSH sign-in.
+		flags |= DisableHLEFlags::sceVshHttpSsl;
 	}
 	if (PSP_CoreParameter().compat.flags().DisableHLESceFont) {
 		flags |= DisableHLEFlags::sceFont;
@@ -447,6 +449,12 @@ void HLECheckModuleAvailability() {
 	if (!pspFileSystem.GetFileInfo("flash0:/kd/np_commerce2.prx").exists) {
 		g_unavailableDisableFlags |= DisableHLEFlags::sceNpCommerce2;
 	}
+	if (!pspFileSystem.GetFileInfo("flash0:/kd/libhttp.prx").exists ||
+		!pspFileSystem.GetFileInfo("flash0:/kd/libssl.prx").exists ||
+		!pspFileSystem.GetFileInfo("flash0:/kd/libparse_http.prx").exists ||
+		!pspFileSystem.GetFileInfo("flash0:/kd/libparse_uri.prx").exists) {
+		g_unavailableDisableFlags |= DisableHLEFlags::sceVshHttpSsl;
+	}
 
 	// libfont.prx/sceFont is shipped on game discs but reads its fonts from flash0:/font and has
 	// nothing to fall back on, so the fonts are required. Checked for every game, since the per-game
@@ -520,7 +528,7 @@ void HLEDoState(PointerWrap &p) {
 		// these, so resolving their imports against today's defaults would leave the ones since
 		// (sceMpeg, sceFont, the leaf libraries...) as unresolved stubs.
 		g_effectiveDisableHLE = ComputeDisableHLEFlags(DisableHLEFlags::scePsmf | DisableHLEFlags::scePsmfPlayer | DisableHLEFlags::sceCcc);
-		g_effectiveDisableHLE &= ~DisableHLEFlags::sceNpCommerce2;
+		g_effectiveDisableHLE &= ~(DisableHLEFlags::sceNpCommerce2 | DisableHLEFlags::sceVshHttpSsl);
 		g_disableHLELatched = true;
 	}
 
