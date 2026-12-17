@@ -173,6 +173,15 @@ static int sceNetStrncasecmp(const char *lhs, const char *rhs, u32 count) {
 	return hleLogDebug(Log::sceNet, strncasecmp(lhs, rhs, count));
 }
 
+static u32 sceNetStrrchr(u32 str, int ch) {
+	if (!Memory::IsValidNullTerminatedString(str)) {
+		return hleLogError(Log::sceNet, 0, "invalid string");
+	}
+	const char *start = Memory::GetCharPointerUnchecked(str);
+	const char *match = std::strrchr(start, ch);
+	return hleLogDebug(Log::sceNet, match ? str + (u32)(match - start) : 0);
+}
+
 static u32 sceNetStrcat(u32 dst, u32 src) {
 	if (!Memory::IsValidNullTerminatedString(dst) || !Memory::IsValidNullTerminatedString(src)) {
 		return hleLogError(Log::sceNet, 0, "invalid string");
@@ -206,6 +215,7 @@ const HLEFunction sceNet_lib[] = {
 	{0X96EF9DA1, &WrapI_I<sceNetTolower>,       "sceNetTolower",               'i', "i"      },
 	{0XB9085A96, &WrapI_CCU<sceNetStrncasecmp>, "sceNetStrncasecmp",           'i', "ssx"    },
 	{0XC13C9307, &WrapI_I<sceNetToupper>,       "sceNetToupper",               'i', "i"      },
+	{0XF48963C6, &WrapU_UI<sceNetStrrchr>,      "sceNetStrrchr",               'x', "xi"     },
 };
 
 
